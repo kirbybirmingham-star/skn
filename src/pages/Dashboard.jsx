@@ -17,16 +17,19 @@ import {
 } from 'lucide-react';
 
 const Dashboard = () => {
-  const { user } = useAuth();
+  const { user, profile, vendor } = useAuth();
   const navigate = useNavigate();
 
   // Check for multiple roles - updated role checking logic
+  const profileRole = profile?.role;
   const userRoles = user?.user_metadata?.roles || [];
   const primaryRole = user?.user_metadata?.role;
-  const isSeller = primaryRole === 'seller' || userRoles.includes('vendor') || primaryRole === 'vendor';
-  const isAdmin = primaryRole === 'admin' || userRoles.includes('admin');
 
-  console.log('[DASHBOARD] Component rendered');
+  // A seller is someone with the role OR someone who has a vendor record
+  const isSeller = profileRole === 'vendor' || primaryRole === 'seller' || userRoles.includes('vendor') || primaryRole === 'vendor' || !!vendor;
+  const isAdmin = profileRole === 'admin' || primaryRole === 'admin' || userRoles.includes('admin');
+
+  console.log('[DASHBOARD] Component rendered - has Vendor object:', !!vendor);
   console.log('[DASHBOARD] User object:', user);
   console.log('[DASHBOARD] User metadata:', user?.user_metadata);
   console.log('[DASHBOARD] Primary role:', primaryRole);

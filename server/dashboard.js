@@ -38,9 +38,12 @@ router.get('/vendor/:vendorId', async (req, res) => {
     }
 
     console.log('[Dashboard] Order items found:', orderItems?.length || 0);
+    if (orderItems && orderItems.length > 0) {
+      console.log('[Dashboard] Sample order items:', orderItems.slice(0, 2));
+    }
 
     if (!orderItems || orderItems.length === 0) {
-      console.log('[Dashboard] No orders found, returning zero values');
+      console.log('[Dashboard] No orders found for vendor, returning zero values');
       return res.json({
         totalRevenue: 0,
         totalOrders: 0,
@@ -63,6 +66,10 @@ router.get('/vendor/:vendorId', async (req, res) => {
     }
 
     console.log('[Dashboard] All orders found:', orders?.length || 0);
+    if (orders && orders.length > 0) {
+      const statuses = orders.map(o => o.status);
+      console.log('[Dashboard] Order statuses:', statuses);
+    }
 
     // Filter to paid/fulfilled orders
     const paidOrderIds = new Set(

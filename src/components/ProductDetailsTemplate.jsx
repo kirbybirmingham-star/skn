@@ -33,9 +33,11 @@ const ProductDetailsTemplate = ({ product: initialProduct, showBackButton = true
   const fetchProduct = async () => {
     try {
       setIsLoading(true);
-      
-      // Fetch product without embedding variants (due to multiple relationships)
-      const { data, error } = await supabase
+
+      // Determine if searching by ID (UUID) or Slug
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+      let query = supabase
         .from('products')
         .select(`
           id,
@@ -48,24 +50,30 @@ const ProductDetailsTemplate = ({ product: initialProduct, showBackButton = true
           gallery_images,
           is_published,
           created_at
-        `)
-        .eq('id', id)
-        .single();
+        `);
+
+      if (isUuid) {
+        query = query.eq('id', id);
+      } else {
+        query = query.eq('slug', id);
+      }
+
+      const { data, error } = await query.single();
 
       if (error) throw error;
 
       setProduct(data);
-      
+
       // Fetch product variants separately
       const { data: variants } = await supabase
         .from('product_variants')
         .select('*')
         .eq('product_id', id);
-      
+
       if (variants && variants.length > 0) {
         setSelectedVariant(variants[0]);
       }
-      
+
       setReviews(data.reviews || []);
 
       // Fetch related products from products table
@@ -225,9 +233,8 @@ const ProductDetailsTemplate = ({ product: initialProduct, showBackButton = true
                   <button
                     key={idx}
                     onClick={() => setCurrentImageIndex(idx)}
-                    className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                      currentImageIndex === idx ? 'border-primary ring-2 ring-primary/20' : 'border-gray-200 hover:border-gray-300'
-                    }`}
+                    className={`aspect-square rounded-lg overflow-hidden border-2 transition-all ${currentImageIndex === idx ? 'border-primary ring-2 ring-primary/20' : 'border-gray-200 hover:border-gray-300'
+                      }`}
                   >
                     <img
                       src={img}

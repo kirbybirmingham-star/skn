@@ -13,25 +13,51 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [vendor, setVendor] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const fetchVendor = useCallback(async (userId) => {
+    try {
+      const response = await fetch(`/api/vendor/by-owner/${userId}`);
+      if (response.ok) {
+        const result = await response.json();
+        return result.vendor;
+      }
+      return null;
+    } catch (err) {
+      console.error('Failed to fetch vendor:', err);
+      return null;
+    }
+  }, []);
 
   const handleSession = useCallback(async (session) => {
     setSession(session);
     setUser(session?.user ?? null);
-    // fetch profile when session/user changes
+
     if (session?.user) {
       try {
-        const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-        if (!error) setProfile(data);
+        const { data: profileData, error: profileError } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
+
+        if (!profileError) setProfile(profileData);
+
+        // Fetch vendor data
+        const vendorData = await fetchVendor(session.user.id);
+        setVendor(vendorData);
+
       } catch (err) {
-        console.error('Failed to fetch profile:', err);
+        console.error('Failed to fetch auth data:', err);
       }
     } else {
       setProfile(null);
+      setVendor(null);
     }
 
     setLoading(false);
-  }, []);
+  }, [fetchVendor]);
 
   const refreshProfile = useCallback(async (userId) => {
     try {
@@ -51,7 +77,7 @@ export const AuthProvider = ({ children }) => {
   const updateUserProfile = useCallback(async (updates) => {
     try {
       if (!user?.id) throw new Error('No user logged in');
-      
+
       // Get JWT token from current session
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !session) {
@@ -74,12 +100,12 @@ export const AuthProvider = ({ children }) => {
       }
 
       const data = await response.json();
-      
+
       if (data.profile) {
         setProfile(data.profile);
         return data.profile;
       }
-      
+
       throw new Error('Invalid response from profile update');
     } catch (err) {
       console.error('updateUserProfile error:', err);
@@ -245,13 +271,15 @@ export const AuthProvider = ({ children }) => {
     user,
     session,
     profile,
+    vendor,
     loading,
     signUp,
     signIn,
     signOut,
     refreshProfile,
+    fetchVendor,
     updateUserProfile,
-  }), [user, session, loading, signUp, signIn, signOut, refreshProfile, updateUserProfile]);
+  }), [user, session, profile, vendor, loading, signUp, signIn, signOut, refreshProfile, fetchVendor, updateUserProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

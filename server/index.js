@@ -14,7 +14,7 @@ console.log('[dotenv] Environment variables loaded from .env');
 console.log('[dotenv] Key variables:', {
   SUPABASE_URL: process.env.SUPABASE_URL ? '✓' : '✗',
   VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL ? '✓' : '✗',
-  PAYPAL_CLIENT_ID: process.env.PAYPAL_CLIENT_ID ? '✓' : '✗',
+  GATEKEEPER_API_KEY: process.env.GATEKEEPER_API_KEY ? '✓' : '✗',
   PORT: process.env.PORT
 });
 
@@ -30,26 +30,22 @@ import fs from 'fs';
 // Create a function to initialize the server after all env vars are loaded
 async function initializeServer() {
   // NOW import config modules - this happens AFTER dotenv has loaded everything
-  const { SERVER_CONFIG, PAYPAL_CONFIG, SUPABASE_CONFIG, validateServerConfig } = await import('./config.js');
+  const { SERVER_CONFIG, SUPABASE_CONFIG, validateServerConfig } = await import('./config.js');
 
   // Validate configuration
   validateServerConfig();
 
   // Debug - Print loaded environment variables
   console.log('Loaded Environment Variables:', {
-    VITE_PAYPAL_CLIENT_ID: PAYPAL_CONFIG.clientId ? '✓ Present' : '✗ Missing',
-    VITE_PAYPAL_SECRET: PAYPAL_CONFIG.secret ? '✓ Present' : '✗ Missing',
+    GATEKEEPER_API_KEY: process.env.GATEKEEPER_API_KEY ? '✓ Present' : '✗ Missing',
+    GATEKEEPER_API_URL: process.env.GATEKEEPER_API_URL ? '✓ Present' : '✗ Missing',
     NODE_ENV: SERVER_CONFIG.environment,
     PORT: SERVER_CONFIG.port
   });
 
   // Load all route modules
   const [
-    { default: webhook },
-    { default: paypal },
-    { default: capture },
-    { default: payouts },
-    { configurePayPalMiddleware },
+    { default: gatekeeper },
     { default: onboarding },
     { default: dashboard },
     { default: health },
@@ -61,12 +57,10 @@ async function initializeServer() {
     { default: messages },
     { default: profile },
     { default: products },
+    { default: cart },
+    { default: verification },
   ] = await Promise.all([
-    import('./webhooks.js'),
-    import('./paypal-orders.js'),
-    import('./paypal-capture.js'),
-    import('./paypal-payouts.js'),
-    import('./paypal-middleware.js'),
+    import('./gatekeeper-routes.js'),
     import('./onboarding.js'),
     import('./dashboard.js'),
     import('./health.js'),
@@ -78,15 +72,13 @@ async function initializeServer() {
     import('./messages.js'),
     import('./profile.js'),
     import('./products.js'),
+    import('./cart-routes.js'),
+    import('./verification-routes.js'),
   ]);
 
   // Start the server with all config and routes loaded
   startServer(SERVER_CONFIG, {
-    webhook,
-    paypal,
-    capture,
-    payouts,
-    configurePayPalMiddleware,
+    gatekeeper,
     onboarding,
     dashboard,
     health,
@@ -98,27 +90,26 @@ async function initializeServer() {
     messages,
     profile,
     products,
+    cart,
+    verification,
   });
 }
 
 // Call the async initializer
-initializeServer().catch(err => {
-  console.error('Failed to initialize server:', err);
-  process.exit(1);
-});
+initializeServer()
+  .then(() => {
+    console.log('✅ Server initialization completed');
+  })
+  .catch(err => {
+    console.error('❌ Failed to initialize server:', err);
+    console.error('Stack:', err.stack);
+    process.exit(1);
+  });
 
 function startServer(SERVER_CONFIG, routes) {
+  console.log('🚀 Starting server...');
   const app = express();
-
-  // Middleware
-  // Apply PayPal middleware
-  if (typeof routes.configurePayPalMiddleware === 'function') {
-    try {
-      routes.configurePayPalMiddleware(app);
-    } catch (err) {
-      console.error('Failed to apply PayPal middleware:', err);
-    }
-  }
+  console.log('✅ Express app created');
 
   // Fallback CORS for non-PayPal routes
   app.use(cors({
@@ -136,11 +127,10 @@ function startServer(SERVER_CONFIG, routes) {
 
   app.use(express.json());
 
-  // Routes
-  app.use('/api/paypal', routes.paypal);
-  app.use('/api/paypal', routes.capture);
-  app.use('/api/paypal', routes.payouts);
-  app.use('/api/webhooks', routes.webhook);
+  // Routes - Gatekeeper Payment Processing (replaces PayPal)
+  app.use('/api/gatekeeper', routes.gatekeeper);
+  app.use('/api/billing', routes.gatekeeper); // Alias for billing options
+  app.use('/api/verification', routes.verification); // KYC/KYB verification (modular service)
   app.use('/api/onboarding', routes.onboarding);
   app.use('/api/dashboard', routes.dashboard);
   app.use('/api/health', routes.health);
@@ -151,7 +141,8 @@ function startServer(SERVER_CONFIG, routes) {
   app.use('/api/inventory', routes.inventory);
   app.use('/api/messages', routes.messages);
   app.use('/api/profile', routes.profile);
-  
+  app.use('/api/cart', routes.cart);
+
   // Products route - multer middleware applied to specific endpoint in router
   app.use('/api/products', routes.products);
 
@@ -198,7 +189,32 @@ function startServer(SERVER_CONFIG, routes) {
     res.status(500).json({ error: 'Something went wrong!' });
   });
 
-  app.listen(SERVER_CONFIG.port, () => {
-    console.log(`Server running on port ${SERVER_CONFIG.port}`);
+  const server = app.listen(SERVER_CONFIG.port, () => {
+    console.log(`✅ Server running on port ${SERVER_CONFIG.port}`);
+    console.log(`🔗 Ready to accept connections at http://localhost:${SERVER_CONFIG.port}`);
+  });
+
+  server.on('listening', () => {
+    const addr = server.address();
+    console.log(`🔗 Server successfully bound to port ${addr.port}`);
+  });
+
+  server.on('error', (err) => {
+    console.error('❌ Server error:', err);
+    process.exit(1);
+  });
+
+  // Keep process alive
+  setInterval(() => {
+    // Do nothing, just keep the process running
+  }, 1000);
+
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('⚠️ Unhandled Rejection:', reason);
+  });
+
+  process.on('uncaughtException', (err) => {
+    console.error('❌ Uncaught Exception:', err);
+    process.exit(1);
   });
 }

@@ -3,13 +3,19 @@ import { SupabaseAuthContext } from '@/contexts/SupabaseAuthContext';
 import { CheckCircle, Clock } from 'lucide-react';
 
 export default function OnboardingDashboard() {
-  const { session } = useContext(SupabaseAuthContext);
-  const [vendor, setVendor] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { session, vendor: contextVendor, fetchVendor } = useContext(SupabaseAuthContext);
+  const [vendor, setVendor] = useState(contextVendor);
+  const [loading, setLoading] = useState(!contextVendor);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    // Load vendor for current user - endpoint should return vendor owned by user
+    if (contextVendor) {
+      setVendor(contextVendor);
+      setLoading(false);
+      return;
+    }
+
+    // Load vendor for current user if not in context
     const token = session?.access_token;
     if (!token) {
       setError('Not authenticated');
@@ -17,20 +23,13 @@ export default function OnboardingDashboard() {
       return;
     }
 
-    fetch('/api/onboarding/me', {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      }
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data?.vendor) setVendor(data.vendor);
-        else setError(data.error || 'No vendor');
-      })
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [session?.access_token]);
+    setLoading(true);
+    fetchVendor(session.user.id).then(v => {
+      if (v) setVendor(v);
+      else setError('No vendor found');
+      setLoading(false);
+    });
+  }, [session, contextVendor, fetchVendor]);
 
   if (loading) return <div>Loading…</div>;
   if (error) return <div className="text-red-600">{error}</div>;
@@ -63,16 +62,15 @@ export default function OnboardingDashboard() {
   return (
     <div className="max-w-4xl mx-auto p-6">
       <h1 className="text-2xl font-bold mb-4">Onboarding Dashboard</h1>
-      
+
       {/* Store Info */}
       <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <div className="mb-3"><strong>Store:</strong> {vendor.name}</div>
-        <div className="mb-4"><strong>Status:</strong> <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
-          vendor.onboarding_status === 'approved' ? 'bg-green-200 text-green-800' :
-          vendor.onboarding_status === 'rejected' ? 'bg-red-200 text-red-800' :
-          vendor.onboarding_status === 'pending' || vendor.onboarding_status === 'kyc_in_progress' ? 'bg-yellow-200 text-yellow-800' :
-          'bg-blue-200 text-blue-800'
-        }`}>{getStatusLabel(vendor.onboarding_status)}</span></div>
+        <div className="mb-4"><strong>Status:</strong> <span className={`px-3 py-1 rounded-full text-sm font-semibold ${vendor.onboarding_status === 'approved' ? 'bg-green-200 text-green-800' :
+            vendor.onboarding_status === 'rejected' ? 'bg-red-200 text-red-800' :
+              vendor.onboarding_status === 'pending' || vendor.onboarding_status === 'kyc_in_progress' ? 'bg-yellow-200 text-yellow-800' :
+                'bg-blue-200 text-blue-800'
+          }`}>{getStatusLabel(vendor.onboarding_status)}</span></div>
 
         {/* Progress Bar */}
         <div className="mb-4">
@@ -81,7 +79,7 @@ export default function OnboardingDashboard() {
             <span className="text-sm font-bold">{progressStep} of 3</span>
           </div>
           <div className="w-full bg-gray-300 rounded-full h-3">
-            <div 
+            <div
               className="bg-gradient-to-r from-blue-500 to-indigo-600 h-3 rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
@@ -101,11 +99,10 @@ export default function OnboardingDashboard() {
             <span className="text-xs text-center text-gray-700 font-medium">Account Created</span>
           </div>
           <div className="flex flex-col items-center">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center mb-2 ${
-              progressStep >= 2 
+            <div className={`w-12 h-12 rounded-full flex items-center justify-center mb-2 ${progressStep >= 2
                 ? (progressStep > 2 ? 'bg-green-100' : 'bg-yellow-100')
                 : 'bg-gray-100'
-            }`}>
+              }`}>
               {progressStep > 2 ? (
                 <CheckCircle className="w-7 h-7 text-green-600" />
               ) : progressStep === 2 ? (

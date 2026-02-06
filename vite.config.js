@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-       // Resolve from current working directory so CI/build agents that
+      // Resolve from current working directory so CI/build agents that
       // change the working dir (e.g. Render uses /opt/render/project/src)
       // don't end up with duplicated paths like /opt/render/project/src/src
       '@': path.resolve(process.cwd(), 'src')
@@ -14,7 +14,7 @@ export default defineConfig({
     extensions: ['.js', '.jsx', '.json']
   },
   server: {
-    port: 3000,
+    port: 5000,
     strictPort: true,
     host: '::',
     allowedHosts: [
@@ -29,7 +29,7 @@ export default defineConfig({
     cors: true
     ,
     proxy: {
-      // Proxy API calls to the backend server during development
+      // Proxy API calls to the Marketplace backend server (which orchestrates with Gatekeeper)
       '/api': {
         target: 'http://localhost:3001',
         changeOrigin: true,

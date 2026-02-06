@@ -3,18 +3,17 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { Loader2 } from 'lucide-react';
 
 const RequireRole = ({ role, children }) => {
-  const { profile, loading: authLoading } = useAuth();
-
+  const { profile, vendor, loading: authLoading } = useAuth();
   const roleValue = profile?.role ?? null;
   const required = Array.isArray(role) ? role : [role];
 
-  console.log('[REQUIRE_ROLE] Component rendered for role requirement:', required);
-  console.log('[REQUIRE_ROLE] User profile:', profile);
-  console.log('[REQUIRE_ROLE] Auth loading:', authLoading);
-  console.log('[REQUIRE_ROLE] Current role value:', roleValue);
+  // Logic override: If requiring 'vendor' role, also allow if a vendor object exists (even if pending)
+  const isVendorAccess = required.includes('vendor') && !!vendor;
+  const hasAuthorizedRole = roleValue && required.includes(roleValue);
+
+  console.log('[REQUIRE_ROLE] Checking access - required:', required, 'has profile role:', roleValue, 'has vendor object:', !!vendor);
 
   if (authLoading) {
-    console.log('[REQUIRE_ROLE] Showing loading spinner');
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="animate-spin h-10 w-10 text-blue-600" />
@@ -22,9 +21,8 @@ const RequireRole = ({ role, children }) => {
     );
   }
 
-  console.log('[REQUIRE_ROLE] Checking access - required:', required, 'has:', roleValue);
-  if (!roleValue || !required.includes(roleValue)) {
-    console.log('[REQUIRE_ROLE] Access denied - showing unauthorized message');
+  if (!hasAuthorizedRole && !isVendorAccess) {
+    console.log('[REQUIRE_ROLE] Access denied');
     return (
       <div className="p-8 text-center">
         <h2 className="text-2xl font-bold mb-2">Unauthorized</h2>
@@ -33,7 +31,7 @@ const RequireRole = ({ role, children }) => {
     );
   }
 
-  console.log('[REQUIRE_ROLE] Access granted - rendering children');
+  console.log('[REQUIRE_ROLE] Access granted');
   return children;
 };
 

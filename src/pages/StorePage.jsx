@@ -28,7 +28,19 @@ const StorePage = () => {
       if (!sellerId) return;
       try {
         setLoading(true);
-        const sellerData = await getVendorById(sellerId);
+
+        // Determine if searching by ID (UUID) or Slug
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sellerId);
+
+        let sellerData;
+        if (isUuid) {
+          sellerData = await getVendorById(sellerId);
+        } else {
+          // New function import needed in file header
+          const { getVendorBySlug } = await import('@/api/EcommerceApi');
+          sellerData = await getVendorBySlug(sellerId);
+        }
+
         if (mounted && sellerData) {
           setSeller(sellerData);
         }

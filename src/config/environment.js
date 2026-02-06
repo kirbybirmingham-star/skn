@@ -112,21 +112,21 @@ export const SUPABASE_CONFIG = {
 };
 
 // ============================================================================
-// PAYPAL CONFIGURATION (using unified env var fallback pattern)
+// PAYPAL CONFIGURATION (DEPRECATED - Using Gatekeeper Instead)
 // ============================================================================
 export const PAYPAL_CONFIG = {
-  clientId: getEnvVar('VITE_PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_ID'),
-  secret: getEnvVar('VITE_PAYPAL_SECRET', 'PAYPAL_SECRET'),
-  mode: import.meta.env.VITE_PAYPAL_MODE || 'sandbox',
-  currency: import.meta.env.VITE_PAYPAL_CURRENCY || 'USD'
+  clientId: null,
+  secret: null,
+  mode: 'sandbox',
+  currency: 'USD'
 };
 
 // ============================================================================
 // FEATURE FLAGS
 // ============================================================================
 export const FEATURE_FLAGS = {
-  // Enable PayPal integration
-  enablePayPal: !!(PAYPAL_CONFIG.clientId && PAYPAL_CONFIG.secret),
+  // PayPal disabled - using Gatekeeper as primary payment processor
+  enablePayPal: false,
   
   // Enable KYC flow
   enableKYC: import.meta.env.VITE_ENABLE_KYC !== 'false',
@@ -158,17 +158,7 @@ export const validateConfig = () => {
     errors.push('Missing VITE_SUPABASE_ANON_KEY');
   }
   
-  // Conditional: PayPal (required if enabled)
-  if (FEATURE_FLAGS.enablePayPal) {
-    if (!PAYPAL_CONFIG.clientId) {
-      errors.push('PayPal enabled but missing PAYPAL_CLIENT_ID');
-    }
-    if (!PAYPAL_CONFIG.secret) {
-      errors.push('PayPal enabled but missing PAYPAL_SECRET');
-    }
-  } else {
-    warnings.push('PayPal disabled (missing credentials)');
-  }
+  // Note: PayPal has been deprecated in favor of Gatekeeper payment processor
   
   // Warnings: non-critical config
   if (!FRONTEND_CONFIG.url || FRONTEND_CONFIG.url.includes('localhost')) {

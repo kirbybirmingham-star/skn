@@ -5,11 +5,13 @@ import { useCart } from '@/hooks/useCart';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { getProductImageUrl } from '@/lib/imageUtils';
-import PayPalCheckout from './PayPalCheckout';
+import GatekeeperCheckout from './GatekeeperCheckout';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
 
 const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
   const { toast } = useToast();
   const { cartItems, removeFromCart, updateQuantity, getCartTotal, clearCart } = useCart();
+  const { user } = useAuth();
 
   const totalItems = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
@@ -81,8 +83,8 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                   <ShoppingCartIcon size={64} className="mb-4 text-muted-foreground/50" />
                   <p className="text-lg font-medium">Your cart is empty</p>
                   <p className="text-sm mt-1">Add some products to get started!</p>
-                  <Button 
-                    onClick={() => setIsCartOpen(false)} 
+                  <Button
+                    onClick={() => setIsCartOpen(false)}
                     className="mt-4"
                     variant="outline"
                   >
@@ -96,18 +98,18 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                   const itemTotal = (parseFloat(itemPrice) * item.quantity).toFixed(2);
 
                   return (
-                    <motion.div 
-                      key={item.id} 
+                    <motion.div
+                      key={item.id}
                       layout
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: -100 }}
                       className="flex gap-4 bg-accent/50 p-4 rounded-lg border border-border"
                     >
-                      <img 
-                        src={imageUrl} 
-                        alt={item.product.title} 
-                        className="w-20 h-20 object-cover rounded-md flex-shrink-0" 
+                      <img
+                        src={imageUrl}
+                        alt={item.product.title}
+                        className="w-20 h-20 object-cover rounded-md flex-shrink-0"
                       />
                       <div className="flex-grow min-w-0">
                         <h3 className="font-semibold text-foreground line-clamp-1">
@@ -121,9 +123,9 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-primary font-bold">${itemPrice}</span>
                           <div className="flex items-center gap-1 border border-border rounded-md">
-                            <Button 
-                              onClick={() => updateQuantity(item.id, item.quantity - 1)} 
-                              size="icon" 
+                            <Button
+                              onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                              size="icon"
                               variant="ghost"
                               className="h-8 w-8"
                               disabled={item.quantity <= 1}
@@ -133,9 +135,9 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                             <span className="w-8 text-center text-sm font-medium">
                               {item.quantity}
                             </span>
-                            <Button 
-                              onClick={() => updateQuantity(item.id, item.quantity + 1)} 
-                              size="icon" 
+                            <Button
+                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              size="icon"
                               variant="ghost"
                               className="h-8 w-8"
                             >
@@ -147,10 +149,10 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                           <span className="text-sm text-muted-foreground">
                             Subtotal: <span className="font-semibold text-foreground">${itemTotal}</span>
                           </span>
-                          <Button 
-                            onClick={() => removeFromCart(item.id)} 
-                            size="sm" 
-                            variant="ghost" 
+                          <Button
+                            onClick={() => removeFromCart(item.id)}
+                            size="sm"
+                            variant="ghost"
                             className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2"
                           >
                             <Trash2 className="w-4 h-4 mr-1" />
@@ -171,10 +173,11 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                   <span className="text-lg font-medium">Total ({totalItems} items)</span>
                   <span className="text-2xl font-bold text-primary">{getCartTotal()}</span>
                 </div>
-                
+
                 <div className="space-y-3">
-                  <PayPalCheckout 
+                  <GatekeeperCheckout
                     cartItems={cartItems}
+                    customerId={user?.id}
                     onSuccess={() => {
                       clearCart();
                       setIsCartOpen(false);
@@ -184,9 +187,9 @@ const ShoppingCart = ({ isCartOpen, setIsCartOpen }) => {
                       });
                     }}
                   />
-                  
-                  <Button 
-                    variant="outline" 
+
+                  <Button
+                    variant="outline"
                     className="w-full"
                     onClick={() => {
                       clearCart();

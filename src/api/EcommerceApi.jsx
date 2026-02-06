@@ -60,7 +60,7 @@ export async function createPayPalOrder(cartItems) {
 
     // First get the raw text
     const text = await response.text();
-    
+
     // Try to parse as JSON
     let data;
     try {
@@ -99,7 +99,7 @@ export async function capturePayPalOrder(orderID) {
 
     // First get the raw text
     const text = await response.text();
-    
+
     // Try to parse as JSON
     let data;
     try {
@@ -215,7 +215,7 @@ export async function getCategories() {
   }
 
   const { data, error } = await supabase.from('categories').select('id, name, slug, description').order('name', { ascending: true });
-  
+
   if (error) {
     console.error('❌ Error fetching categories:', error);
     return [];
@@ -286,7 +286,7 @@ export async function updateProduct(productId, updates) {
   if (data.product) {
     return data.product;
   }
-  
+
   throw new Error('Invalid response from product update');
 }
 
@@ -302,7 +302,7 @@ export async function getProductById(productId) {
     console.warn('Supabase not initialized, returning null');
     return null;
   }
-  
+
   // Fetch product without embedding variants (multiple relationships issue)
   const { data, error } = await supabase
     .from('products')
@@ -314,14 +314,14 @@ export async function getProductById(productId) {
     console.error(`Error fetching product with id ${productId}:`, error);
     return null;
   }
-  
+
   // Fetch variants separately if needed
   if (data) {
     const { data: variants } = await supabase
       .from('product_variants')
       .select('*')
       .eq('product_id', productId);
-    
+
     if (variants) {
       data.product_variants = variants;
     }
@@ -349,6 +349,29 @@ export async function getVendorById(vendorId) {
     return data;
   } catch (err) {
     console.error(`Failed to load vendor ${vendorId}`, err);
+    return null;
+  }
+}
+
+export async function getVendorBySlug(slug) {
+  if (!supabase) {
+    console.warn('Supabase not initialized, returning null');
+    return null;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('vendors')
+      .select('*')
+      .eq('slug', slug)
+      .single();
+
+    if (error) {
+      console.error(`Error fetching vendor with slug ${slug}:`, error);
+      return null;
+    }
+    return data;
+  } catch (err) {
+    console.error(`Failed to load vendor ${slug}`, err);
     return null;
   }
 }
@@ -429,23 +452,23 @@ export async function getVendorByOwner(ownerId) {
   }
   try {
     console.log(`[getVendorByOwner] Fetching vendor for owner ID: ${ownerId}`);
-    
+
     // Use backend endpoint for reliable vendor lookup
     const response = await fetch(`/api/vendor/by-owner/${ownerId}`);
-    
+
     if (!response.ok) {
       console.error(`[getVendorByOwner] HTTP error ${response.status}`);
       return null;
     }
-    
+
     const result = await response.json();
     const vendor = result.vendor;
-    
+
     if (!vendor) {
       console.log(`[getVendorByOwner] No vendor found for owner ${ownerId}`);
       return null;
     }
-    
+
     console.log(`[getVendorByOwner] Returning vendor:`, vendor);
     return vendor;
   } catch (err) {
@@ -460,11 +483,18 @@ export async function getVendorDashboardData(vendorId) {
     return null;
   }
   try {
+    console.log('[EcommerceApi] Calling GET /api/dashboard/vendor/' + vendorId);
     const response = await fetch(`/api/dashboard/vendor/${vendorId}`);
+    console.log('[EcommerceApi] Dashboard response status:', response.status);
+    
     if (!response.ok) {
-      throw new Error(`Failed to fetch vendor dashboard data: ${response.status}`);
+      const text = await response.text();
+      console.error('[EcommerceApi] Dashboard error response:', text);
+      throw new Error(`Failed to fetch vendor dashboard data: ${response.status} - ${text}`);
     }
+    
     const data = await response.json();
+    console.log('[EcommerceApi] Dashboard data parsed:', data);
     return data;
   } catch (error) {
     console.error('Error fetching vendor dashboard data:', error);
@@ -499,7 +529,7 @@ export async function updateVendor(vendorId, updates) {
     console.log('✅ Vendor updated successfully:', data.vendor);
     return data.vendor;
   }
-  
+
   throw new Error('Invalid response from vendor update');
 }
 

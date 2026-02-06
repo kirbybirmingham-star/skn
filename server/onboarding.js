@@ -95,16 +95,16 @@ router.post('/signup', async (req, res) => {
     if (error) {
       console.error('Error creating vendor during onboarding signup:', JSON.stringify(error, null, 2));
       // Handle unique constraint violation on slug gracefully
-      const msg = (error && (error.message || '') ) || '';
+      const msg = (error && (error.message || '')) || '';
       const details = error && (error.details || '');
       if (msg.includes('duplicate key') || details.includes('vendors_slug_key') || (error.code && String(error.code).includes('23505'))) {
         return res.status(409).json({ error: 'Slug already in use. Please choose a different slug.' });
       }
-      return res.status(500).json({ 
-        error: error.message || 'Failed to create vendor', 
+      return res.status(500).json({
+        error: error.message || 'Failed to create vendor',
         code: error.code,
         hint: error.hint,
-        details: error.details 
+        details: error.details
       });
     }
 
@@ -117,7 +117,7 @@ router.post('/signup', async (req, res) => {
         .from('profiles')
         .update({ role: 'vendor' })
         .eq('id', owner_id);
-      
+
       if (updateError) {
         console.error('Warning: Could not update profile role to vendor:', updateError);
         // Don't fail the whole request if role update fails, just log it
@@ -140,24 +140,54 @@ router.post('/signup', async (req, res) => {
 router.get('/:token', async (req, res) => {
   try {
     if (!supabase) return res.status(503).json({ error: 'Server not configured for onboarding' });
+
     const token = req.params.token;
+    console.log('[ONBOARDING] Retrieving vendor with token:', token);
+
     const { data, error } = await supabase
       .from('vendors')
       .select('*')
       .eq('onboarding_token', token)
       .limit(1);
-    if (error) return res.status(500).json({ error: 'DB error' });
-    if (!data || data.length === 0) return res.status(404).json({ error: 'Not found' });
-    return res.json({ vendor: data[0] });
+
+    if (error) {
+      console.error('[ONBOARDING] DB error:', error);
+      return res.status(500).json({ error: 'DB error', details: error.message });
+    }
+
+    if (!data || data.length === 0) {
+      console.log('[ONBOARDING] Vendor not found with token:', token);
+      return res.status(404).json({ error: 'Not found' });
+    }
+
+    const vendor = data[0];
+    console.log('[ONBOARDING] Vendor retrieved:', {
+      id: vendor.id,
+      name: vendor.name,
+      onboarding_status: vendor.onboarding_status,
+      kyc_id: vendor.kyc_id
+    });
+
+    return res.json({
+      vendor,
+      onboarding: {
+        status: vendor.onboarding_status,
+        kyc_id: vendor.kyc_id,
+        kyc_provider: vendor.kyc_provider,
+        kyb_verified: vendor.kyb_verified || false,
+        metadata: vendor.metadata || {}
+      }
+    });
   } catch (err) {
-    console.error('Onboarding GET error:', err);
-    return res.status(500).json({ error: 'Server error' });
+    console.error('[ONBOARDING] GET /:token error:', err);
+    return res.status(500).json({ error: 'Server error', details: err.message });
   }
 });
 
 // POST /api/onboarding/start-kyc - body: { vendor_id }
 // This starts a KYC session with the configured provider (stubbed) and returns a providerUrl
 import { verifySupabaseJwt } from './middleware/supabaseAuth.js';
+import axios from 'axios';
 
 router.post('/start-kyc', verifySupabaseJwt, async (req, res) => {
   try {
@@ -177,21 +207,65 @@ router.post('/start-kyc', verifySupabaseJwt, async (req, res) => {
       return res.status(403).json({ error: 'Only the vendor owner may start KYC' });
     }
 
-    // Here you'd call the real KYC provider SDK/API (e.g. jewelhuq) to create a session.
-    // For now we'll create a stub provider session id and return a frontend URL to continue.
-    const providerSessionId = `stub-${Date.now()}`;
+    // --- GATEKEEPER UNIVERSAL INTEGRATION START ---
+    console.log(`[SknBridge] Creating Universal Gatekeeper Session for Vendor: ${vendor.name}`);
 
-    // Update vendor with kyc_provider and provisional kyc_id and status
+    // Fetch owner profile for complete source data
+    const { data: profiles } = await supabase.from('profiles').select('*').eq('id', vendor.owner_id).limit(1);
+    const ownerProfile = profiles && profiles[0];
+
+    const gatekeeperSessionUrl = process.env.GATEKEEPER_API_URL
+      ? `${process.env.GATEKEEPER_API_URL.replace('/v1/business/verify', '')}/v1/sessions`
+      : 'http://localhost:4000/v1/sessions';
+
+    const sessionPayload = {
+      external_id: vendor.id,
+      source_data: {
+        vendor: vendor,
+        owner: ownerProfile,
+        type: 'KYB' // Marketplace vendors usually undergo KYB
+      },
+      tenant_id: 'org_main'
+    };
+
+    let providerUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/onboarding`;
+    let kycId = `stub-${Date.now()}`;
+    let status = 'kyc_in_progress';
+
+    try {
+      const gkResponse = await axios.post(gatekeeperSessionUrl, sessionPayload, {
+        headers: { 'Authorization': 'Bearer sk_live_demo_key' }
+      });
+
+      console.log('[SknBridge] Gatekeeper Session Created:', gkResponse.data.session_id);
+      kycId = gkResponse.data.session_id;
+      providerUrl = gkResponse.data.url;
+    } catch (apiErr) {
+      console.error('[SknBridge] Gatekeeper Session Creation Failed:', apiErr.message);
+      // Fallback to dashboard if Gatekeeper is unreachable
+    }
+    // --- GATEKEEPER UNIVERSAL INTEGRATION END ---
+
+    // Update vendor with results
     const { error: updErr } = await supabase
       .from('vendors')
-      .update({ kyc_provider: process.env.KYC_PROVIDER || 'stub', kyc_id: providerSessionId, onboarding_status: 'kyc_in_progress' })
+      .update({
+        kyc_provider: 'gatekeeper',
+        kyc_id: kycId,
+        onboarding_status: status
+      })
       .eq('id', vendor_id);
+
     if (updErr) console.warn('Failed to update vendor with kyc session:', updErr);
 
-    // Construct a provider URL - in real integration this would be returned by the provider
-    const providerUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/onboarding/${vendor.onboarding_token}?provider=stub&session=${providerSessionId}`;
+    // Return success - the frontend will redirect to providerUrl
+    return res.json({
+      success: true,
+      kycId,
+      status,
+      providerUrl
+    });
 
-    return res.json({ providerUrl, providerSessionId });
   } catch (err) {
     console.error('start-kyc error:', err);
     return res.status(500).json({ error: 'Server error' });
@@ -204,15 +278,45 @@ router.get('/me', verifySupabaseJwt, async (req, res) => {
     const requesterId = req.user?.id;
     if (!requesterId) return res.status(401).json({ error: 'Not authenticated' });
 
-    // Find vendor owned by this user
-    const { data: vendors, error: vErr } = await supabase.from('vendors').select('*').eq('owner_id', requesterId).limit(1);
-    if (vErr) return res.status(500).json({ error: 'DB error' });
+    // Find vendor owned by this user - fetch all fields to get onboarding status
+    const { data: vendors, error: vErr } = await supabase
+      .from('vendors')
+      .select('*')
+      .eq('owner_id', requesterId)
+      .limit(1);
+
+    if (vErr) {
+      console.error('[ONBOARDING] Error fetching vendor:', vErr);
+      return res.status(500).json({ error: 'DB error', details: vErr.message });
+    }
+
     const vendor = vendors && vendors[0];
-    if (!vendor) return res.json({ vendor: null, counts: { activeListings: 0, itemsSold: 0, itemsBought: 0 } });
+
+    if (!vendor) {
+      console.log('[ONBOARDING] No vendor found for user:', requesterId);
+      return res.json({
+        vendor: null,
+        counts: { activeListings: 0, itemsSold: 0, itemsBought: 0 },
+        onboarding: { status: null, token: null, kyc_id: null }
+      });
+    }
+
+    console.log('[ONBOARDING] Vendor found:', {
+      id: vendor.id,
+      name: vendor.name,
+      onboarding_status: vendor.onboarding_status,
+      kyc_id: vendor.kyc_id,
+      kyb_verified: vendor.kyb_verified
+    });
 
     // Active listings: published products for this vendor
-    const { count: listingsCount, error: pErr } = await supabase.from('products').select('id', { count: 'exact', head: true }).eq('vendor_id', vendor.id).eq('is_published', true);
-    if (pErr) console.warn('Failed to count products for vendor:', pErr);
+    const { count: listingsCount, error: pErr } = await supabase
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .eq('vendor_id', vendor.id)
+      .eq('is_published', true);
+
+    if (pErr) console.warn('[ONBOARDING] Failed to count products for vendor:', pErr);
 
     // Items sold: sum of quantities from order_items for this vendor where order status indicates paid/fulfilled/processing
     const paidStatuses = ['paid', 'processing', 'fulfilled'];
@@ -220,12 +324,17 @@ router.get('/me', verifySupabaseJwt, async (req, res) => {
       .from('order_items')
       .select('quantity, order_id')
       .eq('vendor_id', vendor.id);
+
     let itemsSold = 0;
     if (!soldErr && Array.isArray(soldRows)) {
       // need to check order status for each unique order_id
       const orderIds = [...new Set(soldRows.map(r => r.order_id))].filter(Boolean);
       if (orderIds.length > 0) {
-        const { data: orders, error: oErr } = await supabase.from('orders').select('id, status').in('id', orderIds);
+        const { data: orders, error: oErr } = await supabase
+          .from('orders')
+          .select('id, status')
+          .in('id', orderIds);
+
         const statusMap = {};
         if (!oErr && Array.isArray(orders)) orders.forEach(o => statusMap[o.id] = o.status);
         soldRows.forEach(r => {
@@ -238,20 +347,40 @@ router.get('/me', verifySupabaseJwt, async (req, res) => {
     // Items bought: count of order_items where the current user is the buyer
     let itemsBought = 0;
     try {
-      const { data: userOrders } = await supabase.from('orders').select('id').eq('user_id', requesterId).in('status', paidStatuses);
+      const { data: userOrders } = await supabase
+        .from('orders')
+        .select('id')
+        .eq('user_id', requesterId)
+        .in('status', paidStatuses);
+
       const userOrderIds = (userOrders || []).map(o => o.id);
       if (userOrderIds.length > 0) {
-        const { data: boughtRows } = await supabase.from('order_items').select('quantity').in('order_id', userOrderIds);
+        const { data: boughtRows } = await supabase
+          .from('order_items')
+          .select('quantity')
+          .in('order_id', userOrderIds);
+
         (boughtRows || []).forEach(r => itemsBought += Number(r.quantity || 0));
       }
     } catch (err) {
-      console.warn('Failed to compute itemsBought:', err);
+      console.warn('[ONBOARDING] Failed to compute itemsBought:', err);
     }
 
-    return res.json({ vendor, counts: { activeListings: listingsCount || 0, itemsSold, itemsBought } });
+    // Return vendor with onboarding details
+    res.json({
+      vendor,
+      counts: { activeListings: listingsCount || 0, itemsSold, itemsBought },
+      onboarding: {
+        status: vendor.onboarding_status,
+        token: vendor.onboarding_token,
+        kyc_id: vendor.kyc_id,
+        kyc_provider: vendor.kyc_provider,
+        kyb_verified: vendor.kyb_verified
+      }
+    });
   } catch (err) {
-    console.error('onboarding /me error:', err);
-    return res.status(500).json({ error: 'Server error' });
+    console.error('[ONBOARDING] /me error:', err);
+    return res.status(500).json({ error: 'Server error', details: err.message });
   }
 });
 
@@ -358,6 +487,170 @@ router.post('/:id/complete', async (req, res) => {
   } catch (err) {
     console.error('complete onboarding error:', err);
     return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**
+ * GET /api/onboarding/sellers/all
+ * Fetch all sellers with their onboarding status (admin endpoint)
+ * Useful for marketplace dashboard to see seller onboarding progress
+ */
+router.get('/sellers/all', async (req, res) => {
+  try {
+    if (!supabase) return res.status(503).json({ error: 'Server not configured' });
+
+    console.log('[ONBOARDING] Fetching all sellers with onboarding status...');
+
+    // Get all vendors with key onboarding fields
+    const { data: vendors, error: vErr } = await supabase
+      .from('vendors')
+      .select(`
+        id,
+        owner_id,
+        name,
+        slug,
+        description,
+        onboarding_status,
+        onboarding_token,
+        kyc_id,
+        kyc_provider,
+        kyb_verified,
+        created_at,
+        updated_at,
+        metadata
+      `)
+      .order('created_at', { ascending: false });
+
+    if (vErr) {
+      console.error('[ONBOARDING] Error fetching vendors:', vErr);
+      return res.status(500).json({ error: 'Failed to fetch sellers', details: vErr.message });
+    }
+
+    if (!vendors || vendors.length === 0) {
+      console.log('[ONBOARDING] No sellers found');
+      return res.json({
+        sellers: [],
+        summary: {
+          total: 0,
+          started: 0,
+          in_progress: 0,
+          approved: 0,
+          completed: 0
+        }
+      });
+    }
+
+    // Calculate status breakdown
+    const summary = {
+      total: vendors.length,
+      started: 0,
+      in_progress: 0,
+      approved: 0,
+      completed: 0
+    };
+
+    vendors.forEach(v => {
+      const status = v.onboarding_status || 'started';
+      switch (status) {
+        case 'completed': summary.completed++; break;
+        case 'approved': summary.approved++; break;
+        case 'kyc_in_progress': summary.in_progress++; break;
+        case 'started':
+        default: summary.started++;
+      }
+    });
+
+    console.log('[ONBOARDING] Sellers summary:', summary);
+
+    res.json({
+      sellers: vendors.map(v => ({
+        id: v.id,
+        owner_id: v.owner_id,
+        name: v.name,
+        slug: v.slug,
+        onboarding: {
+          status: v.onboarding_status || 'started',
+          token: v.onboarding_token,
+          kyc_id: v.kyc_id,
+          kyc_provider: v.kyc_provider,
+          kyb_verified: v.kyb_verified || false
+        },
+        created_at: v.created_at,
+        updated_at: v.updated_at
+      })),
+      summary
+    });
+  } catch (err) {
+    console.error('[ONBOARDING] Error fetching all sellers:', err);
+    return res.status(500).json({ error: 'Server error', details: err.message });
+  }
+});
+
+/**
+ * GET /api/onboarding/sellers/:sellerId
+ * Fetch specific seller with detailed onboarding info
+ */
+router.get('/sellers/:sellerId', async (req, res) => {
+  try {
+    if (!supabase) return res.status(503).json({ error: 'Server not configured' });
+
+    const { sellerId } = req.params;
+    console.log('[ONBOARDING] Fetching seller:', sellerId);
+
+    const { data: vendors, error: vErr } = await supabase
+      .from('vendors')
+      .select(`
+        *,
+        profiles!vendors_owner_id_fkey (
+          id,
+          email,
+          full_name,
+          role
+        )
+      `)
+      .eq('id', sellerId)
+      .limit(1);
+
+    if (vErr) {
+      console.error('[ONBOARDING] Error fetching seller:', vErr);
+      return res.status(500).json({ error: 'Failed to fetch seller', details: vErr.message });
+    }
+
+    if (!vendors || vendors.length === 0) {
+      return res.status(404).json({ error: 'Seller not found' });
+    }
+
+    const vendor = vendors[0];
+    console.log('[ONBOARDING] Seller found:', {
+      id: vendor.id,
+      name: vendor.name,
+      onboarding_status: vendor.onboarding_status
+    });
+
+    res.json({
+      vendor: {
+        id: vendor.id,
+        owner_id: vendor.owner_id,
+        name: vendor.name,
+        slug: vendor.slug,
+        description: vendor.description,
+        website: vendor.website,
+        onboarding: {
+          status: vendor.onboarding_status || 'started',
+          token: vendor.onboarding_token,
+          kyc_id: vendor.kyc_id,
+          kyc_provider: vendor.kyc_provider,
+          kyb_verified: vendor.kyb_verified || false,
+          metadata: vendor.metadata || {}
+        },
+        owner: vendor.profiles ? vendor.profiles[0] : null,
+        created_at: vendor.created_at,
+        updated_at: vendor.updated_at
+      }
+    });
+  } catch (err) {
+    console.error('[ONBOARDING] Error fetching seller details:', err);
+    return res.status(500).json({ error: 'Server error', details: err.message });
   }
 });
 

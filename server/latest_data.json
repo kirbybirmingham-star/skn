@@ -1,0 +1,65 @@
+{
+  "latestOrder": {
+    "id": "1ba3310a-3edc-475a-bdaa-bb7d5390bbec",
+    "user_id": null,
+    "total_amount": 100,
+    "currency": "USD",
+    "status": "pending",
+    "shipping_address": null,
+    "billing_address": null,
+    "metadata": {},
+    "created_at": "2026-01-20T00:14:07.136539+00:00",
+    "updated_at": "2026-01-20T00:14:07.136539+00:00",
+    "tracking_number": null,
+    "shipping_carrier": null,
+    "estimated_delivery": null,
+    "shipped_at": null,
+    "delivered_at": null,
+    "cancelled_at": null,
+    "cancellation_reason": null,
+    "fulfillment_notes": null,
+    "listing_id": null,
+    "buyer_id": null
+  },
+  "latestPayment": {
+    "id": "afed2c53-f363-4bbf-b6b8-ed337bb6b472",
+    "order_id": "3eb0cf19-f6ca-46a3-b4cd-a1b15c6b3731",
+    "provider": "paypal",
+    "provider_payment_id": "PAYPAL-ORDER-1765682160612",
+    "amount": 9999,
+    "currency": "USD",
+    "status": "COMPLETED",
+    "raw_response": {
+      "id": "PAYPAL-ORDER-1765682160612",
+      "items": [
+        {
+          "id": "legacy-item",
+          "name": "Legacy Payment",
+          "price": 9999
+        }
+      ],
+      "payer": {
+        "name": {
+          "surname": "Buyer",
+          "given_name": "Test"
+        },
+        "email_address": "buyer@example.com"
+      },
+      "status": "COMPLETED",
+      "vendor_id": "legacy-test-vendor",
+      "fixed_date": "2026-01-27T11:47:57.853Z",
+      "items_count": 1,
+      "purchase_units": [
+        {
+          "amount": {
+            "value": "99.99",
+            "currency_code": "USD"
+          },
+          "reference_id": "order_1765682160612"
+        }
+      ],
+      "customer_profiles_id": "legacy-test-customer"
+    },
+    "created_at": "2025-12-14T03:16:02.043184+00:00"
+  }
+}

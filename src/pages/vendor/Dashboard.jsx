@@ -5,10 +5,10 @@ import { getVendorDashboardData, getVendorByOwner } from '@/api/EcommerceApi';
 import { CheckCircle, Clock, AlertCircle } from 'lucide-react';
 
 const Dashboard = () => {
-  const { user, refreshProfile } = useAuth();
+  const { user, vendor: contextVendor, refreshProfile, fetchVendor } = useAuth();
   const [dashboardData, setDashboardData] = useState(null);
-  const [vendor, setVendor] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [vendor, setVendor] = useState(contextVendor);
+  const [loading, setLoading] = useState(!contextVendor);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -18,45 +18,54 @@ const Dashboard = () => {
       }
 
       console.log('[VENDOR_DASHBOARD] Starting dashboard data fetch for user:', user.id);
-      setLoading(true);
+      console.log('[VENDOR_DASHBOARD] Context vendor:', contextVendor);
+
       try {
-        // Ensure profile is fresh
-        if (refreshProfile) {
-          console.log('[VENDOR_DASHBOARD] Refreshing profile');
-          await refreshProfile(user.id);
+        let currentVendor = contextVendor;
+
+        // Ensure we have a vendor object
+        if (!currentVendor) {
+          setLoading(true);
+          console.log('[VENDOR_DASHBOARD] Context vendor is null, fetching vendor...');
+          currentVendor = await fetchVendor(user.id);
+          console.log('[VENDOR_DASHBOARD] Fetched vendor:', currentVendor);
+          setVendor(currentVendor);
         }
 
-        // Resolve vendor by owner id first
-        console.log('[VENDOR_DASHBOARD] Fetching vendor by owner ID:', user.id);
-        const vendorData = await getVendorByOwner(user.id);
-        console.log('[VENDOR_DASHBOARD] Vendor lookup result:', vendorData);
-        if (vendorData) {
-          console.log('[VENDOR_DASHBOARD] Vendor onboarding_status:', vendorData.onboarding_status);
-          console.log('[VENDOR_DASHBOARD] Full vendor object:', JSON.stringify(vendorData, null, 2));
-        }
-
-        if (!vendorData) {
-          console.warn('[VENDOR_DASHBOARD] No vendor data returned.');
+        if (!currentVendor) {
+          console.warn('[VENDOR_DASHBOARD] No vendor data returned - user may not be a vendor');
           setDashboardData({
             totalRevenue: 0,
             totalOrders: 0,
             averageOrderValue: 0
           });
-          setVendor(null);
+          setLoading(false);
           return;
         }
 
-        // Store vendor data if available
-        if (vendorData) {
-          setVendor(vendorData);
+        console.log('[VENDOR_DASHBOARD] Vendor loaded successfully:', {
+          id: currentVendor.id,
+          name: currentVendor.business_name,
+          status: currentVendor.onboarding_status
+        });
+        
+        console.log('[VENDOR_DASHBOARD] Now fetching dashboard metrics for vendor ID:', currentVendor.id);
+        const data = await getVendorDashboardData(currentVendor.id);
+        console.log('[VENDOR_DASHBOARD] Dashboard API response:', data);
+        
+        if (!data) {
+          console.warn('[VENDOR_DASHBOARD] API returned null');
+        } else if (data.totalOrders === 0) {
+          console.warn('[VENDOR_DASHBOARD] API returned 0 orders - vendor may have no orders');
         }
-
-        console.log('[VENDOR_DASHBOARD] Fetching dashboard data for vendor ID:', vendorData.id);
-        const data = await getVendorDashboardData(vendorData.id);
-        console.log('[VENDOR_DASHBOARD] Dashboard data received:', data);
+        
         setDashboardData(data || { totalRevenue: 0, totalOrders: 0, averageOrderValue: 0 });
       } catch (error) {
         console.error('[VENDOR_DASHBOARD] Failed to fetch dashboard data', error);
+        console.error('[VENDOR_DASHBOARD] Error details:', {
+          message: error.message,
+          stack: error.stack
+        });
         setDashboardData({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0 });
       } finally {
         setLoading(false);
@@ -64,7 +73,7 @@ const Dashboard = () => {
     };
 
     fetchDashboardData();
-  }, [user, refreshProfile]);
+  }, [user, contextVendor, fetchVendor]);
 
   const {
     totalRevenue = 0,
@@ -122,12 +131,11 @@ const Dashboard = () => {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg">Onboarding Status</CardTitle>
-              <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                onboardingStatus === 'approved' ? 'bg-green-200 text-green-800' :
-                onboardingStatus === 'rejected' ? 'bg-red-200 text-red-800' :
-                onboardingStatus === 'pending' || onboardingStatus === 'kyc_in_progress' ? 'bg-yellow-200 text-yellow-800' :
-                'bg-blue-200 text-blue-800'
-              }`}>
+              <span className={`px-3 py-1 rounded-full text-sm font-semibold ${onboardingStatus === 'approved' ? 'bg-green-200 text-green-800' :
+                  onboardingStatus === 'rejected' ? 'bg-red-200 text-red-800' :
+                    onboardingStatus === 'pending' || onboardingStatus === 'kyc_in_progress' ? 'bg-yellow-200 text-yellow-800' :
+                      'bg-blue-200 text-blue-800'
+                }`}>
                 {getStatusLabel(onboardingStatus)}
               </span>
             </div>
@@ -140,7 +148,7 @@ const Dashboard = () => {
                 <span className="text-sm font-semibold">{progressStep} of 3</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2">
-                <div 
+                <div
                   className="bg-gradient-to-r from-blue-500 to-indigo-600 h-2 rounded-full transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 />
@@ -160,11 +168,10 @@ const Dashboard = () => {
                 <span className="text-xs text-center text-gray-600">Account Created</span>
               </div>
               <div className="flex flex-col items-center">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 ${
-                  progressStep >= 2 
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 ${progressStep >= 2
                     ? (progressStep > 2 ? 'bg-green-100' : 'bg-yellow-100')
                     : 'bg-gray-100'
-                }`}>
+                  }`}>
                   {progressStep > 2 ? (
                     <CheckCircle className="w-6 h-6 text-green-600" />
                   ) : progressStep === 2 ? (
@@ -190,8 +197,8 @@ const Dashboard = () => {
             {/* Continue Onboarding Button */}
             {onboardingStatus !== 'approved' && (
               <div className="pt-2">
-                <a 
-                  href="/onboarding" 
+                <a
+                  href="/onboarding"
                   className="block w-full text-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
                 >
                   Continue Onboarding

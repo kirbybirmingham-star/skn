@@ -10,19 +10,21 @@ import VendorOrderAnalytics from './VendorOrderAnalytics';
 import VendorOrderActions from './VendorOrderActions';
 
 const VendorOrderDashboard = () => {
-  const { user, profile } = useAuth();
+  const { user, profile, vendor } = useAuth();
   const { toast } = useToast();
   const [orders, setOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
 
+  const isVendor = profile?.role === 'vendor' || !!vendor;
+
   useEffect(() => {
-    if (user && profile?.role === 'vendor') {
+    if (user && isVendor) {
       fetchVendorOrders();
       fetchAnalytics();
     }
-  }, [user, profile]);
+  }, [user, isVendor]);
 
   const fetchVendorOrders = async () => {
     try {
@@ -101,7 +103,7 @@ const VendorOrderDashboard = () => {
     }
   };
 
-  if (!user || profile?.role !== 'vendor') {
+  if (!user || !isVendor) {
     return (
       <Card className="p-6">
         <div className="text-center">
@@ -220,8 +222,8 @@ const VendorOrderDashboard = () => {
                       <div className="text-right">
                         <Badge variant={
                           order.order_status === 'pending' ? 'secondary' :
-                          order.order_status === 'processing' ? 'default' :
-                          order.order_status === 'shipped' ? 'default' : 'outline'
+                            order.order_status === 'processing' ? 'default' :
+                              order.order_status === 'shipped' ? 'default' : 'outline'
                         }>
                           {order.order_status}
                         </Badge>

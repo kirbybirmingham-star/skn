@@ -27,10 +27,10 @@ const VendorVerification = () => {
           setVendor(vendorData);
           // Mock verification status - in real app this would come from database
           setVerificationStatus({
-            identity: vendorData.identity_verified ? 'verified' : 'pending',
-            business: vendorData.business_verified ? 'verified' : 'pending',
-            bank: vendorData.bank_verified ? 'verified' : 'pending',
-            documents: vendorData.documents_verified ? 'verified' : 'pending'
+            identity: vendorData.kyc_verified ? 'verified' : (vendorData.onboarding_status === 'pending' ? 'pending' : 'pending'),
+            business: vendorData.kyb_verified ? 'verified' : (vendorData.onboarding_status === 'pending' ? 'pending' : 'pending'),
+            bank: vendorData.onboarding_status === 'approved' ? 'verified' : 'pending',
+            documents: vendorData.onboarding_status === 'approved' ? 'verified' : 'pending'
           });
         }
       } catch (error) {

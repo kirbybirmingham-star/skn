@@ -6,6 +6,7 @@
 
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
+import axios from 'axios';  // Added for Gatekeeper
 import { verifySupabaseJwt } from './middleware.js';
 
 const router = express.Router();

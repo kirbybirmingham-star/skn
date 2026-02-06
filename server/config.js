@@ -33,30 +33,32 @@ const redactSecret = (value) => {
 export const SERVER_CONFIG = {
   // Server port
   port: parseInt(process.env.PORT || '3001'),
-  
+
   // Node environment (support both NODE_ENV and legacy VITE_NODE_ENV)
   environment: (process.env.NODE_ENV || process.env.VITE_NODE_ENV || 'development').toLowerCase(),
-  
+
   // Production/development detection
   isProduction: (process.env.NODE_ENV || process.env.VITE_NODE_ENV || 'development').toLowerCase() === 'production',
   isDevelopment: (process.env.NODE_ENV || process.env.VITE_NODE_ENV || 'development').toLowerCase() !== 'production',
-  
+
   // Frontend URLs (for CORS and redirects)
   frontend: {
     urls: [
       'http://localhost:3000',
       'http://localhost:3001',
+      'http://localhost:5000',
+      'http://127.0.0.1:5000',
       'https://skn.onrender.com',
       'https://skn-2.onrender.com',
       getEnvVar('FRONTEND_URL', 'VITE_FRONTEND_URL')
     ].filter(Boolean)
   },
-  
+
   // Backend configuration
   backend: {
     url: getEnvVar('BACKEND_URL', 'VITE_API_URL') || 'http://localhost:3001'
   },
-  
+
   // API endpoints
   api: {
     baseUrl: getEnvVar('VITE_API_URL', 'VITE_API_URL') || 'http://localhost:3001'
@@ -89,16 +91,16 @@ export const PAYPAL_CONFIG = {
 export const FEATURE_FLAGS = {
   // Enable PayPal integration
   enablePayPal: !!(PAYPAL_CONFIG.clientId && PAYPAL_CONFIG.secret),
-  
+
   // Enable KYC flow
   enableKYC: process.env.VITE_ENABLE_KYC !== 'false',
-  
+
   // Enable seller onboarding
   enableSellerOnboarding: process.env.VITE_ENABLE_SELLER_ONBOARDING !== 'false',
-  
+
   // Enable debug mode
   debug: process.env.DEBUG_CONFIG === 'true' || process.env.VITE_DEBUG === 'true',
-  
+
   // Environment
   isDevelopment: SERVER_CONFIG.isDevelopment,
   isProduction: SERVER_CONFIG.isProduction
@@ -110,20 +112,20 @@ export const FEATURE_FLAGS = {
 export const validateServerConfig = () => {
   const errors = [];
   const warnings = [];
-  
+
   // Required: Supabase
   if (!SUPABASE_CONFIG.url) {
     errors.push('Missing VITE_SUPABASE_URL');
   }
-  
+
   if (!SUPABASE_CONFIG.anonKey) {
     errors.push('Missing VITE_SUPABASE_ANON_KEY');
   }
-  
+
   if (!SUPABASE_CONFIG.serviceRoleKey) {
     errors.push('Missing SUPABASE_SERVICE_ROLE_KEY');
   }
-  
+
   // Conditional: PayPal (required if enabled)
   if (FEATURE_FLAGS.enablePayPal) {
     if (!PAYPAL_CONFIG.clientId) {
@@ -135,20 +137,20 @@ export const validateServerConfig = () => {
   } else {
     warnings.push('PayPal disabled (missing credentials)');
   }
-  
+
   // Warnings: non-critical config
   if (!SUPABASE_CONFIG.serviceRoleKey) {
     warnings.push('Supabase service role key missing (onboarding features disabled)');
   }
-  
+
   if (errors.length > 0) {
     console.error('❌ Configuration errors:', errors);
   }
-  
+
   if (warnings.length > 0 && FEATURE_FLAGS.debug) {
     console.warn('⚠️ Configuration warnings:', warnings);
   }
-  
+
   return { errors, warnings };
 };
 
@@ -159,7 +161,7 @@ export const logConfigStartup = () => {
   console.info('[Server] Environment:', SERVER_CONFIG.environment);
   console.info('[Server] Port:', SERVER_CONFIG.port);
   console.info('[Server] Frontend URLs:', SERVER_CONFIG.frontend.urls);
-  
+
   // Log Supabase config (redact secrets)
   if (SUPABASE_CONFIG.url) {
     console.info('[Supabase] Configured:', {
@@ -170,7 +172,7 @@ export const logConfigStartup = () => {
   } else {
     console.warn('[Supabase] ⚠️ Not configured (missing URL)');
   }
-  
+
   // Log PayPal config (redact secrets)
   if (FEATURE_FLAGS.enablePayPal) {
     console.info('[PayPal] Configured:', {
@@ -181,7 +183,7 @@ export const logConfigStartup = () => {
   } else {
     console.warn('[PayPal] ⚠️ Not configured (missing credentials)');
   }
-  
+
   // Run validation and log results
   const { errors, warnings } = validateServerConfig();
   if (errors.length > 0) {

@@ -19,7 +19,7 @@ const VendorStore = () => {
     website: '',
     location: '',
     logo_url: '',
-    cover_url: ''
+    cover_image_url: ''
   });
 
   useEffect(() => {
@@ -36,7 +36,7 @@ const VendorStore = () => {
             website: vendorData.website || '',
             location: vendorData.location || '',
             logo_url: vendorData.logo_url || '',
-            cover_url: vendorData.cover_url || ''
+            cover_image_url: vendorData.cover_image_url || ''
           });
         }
       } catch (error) {
@@ -165,10 +165,10 @@ const VendorStore = () => {
               <div className="space-y-4">
                 <Label htmlFor="cover">Cover Image</Label>
                 <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
-                  {formData.cover_url ? (
+                  {formData.cover_image_url ? (
                     <div className="space-y-4">
                       <img
-                        src={formData.cover_url}
+                        src={formData.cover_image_url}
                         alt="Cover Image"
                         className="w-full h-32 object-cover rounded-lg"
                       />

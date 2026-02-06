@@ -29,15 +29,15 @@ import {
 } from 'lucide-react';
 
 const VendorDashboard = () => {
-  const { user, profile, session } = useAuth();
+  const { user, profile, session, vendor: contextVendor, fetchVendor } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
   // State management
   const [activeTab, setActiveTab] = useState('overview');
   const [dashboardData, setDashboardData] = useState(null);
-  const [vendor, setVendor] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [vendor, setVendor] = useState(contextVendor);
+  const [loading, setLoading] = useState(!contextVendor);
   const [recentOrders, setRecentOrders] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
 
@@ -51,18 +51,21 @@ const VendorDashboard = () => {
 
   useEffect(() => {
     loadDashboardData();
-  }, [session]);
+  }, [session, contextVendor, fetchVendor]);
 
   const loadDashboardData = async () => {
     if (!session?.access_token || !user?.id) return;
 
     try {
-      setLoading(true);
+      let currentVendor = contextVendor;
 
-      // Get vendor information
-      const vendorData = await getVendorByOwner(user.id);
-      if (vendorData) {
-        setVendor(vendorData);
+      if (!currentVendor) {
+        setLoading(true);
+        currentVendor = await fetchVendor(user.id);
+        setVendor(currentVendor);
+      }
+
+      if (currentVendor) {
 
         // Get dashboard data
         const data = await getVendorDashboardData(vendorData.id);
@@ -144,7 +147,7 @@ const VendorDashboard = () => {
             <div className="text-sm text-muted-foreground">Low Stock Alerts</div>
           </CardContent>
         </Card>
-    </div>
+      </div>
     );
   };
 
@@ -434,9 +437,14 @@ const VendorDashboard = () => {
                   <Store className="w-4 h-4" />
                 </AvatarFallback>
               </Avatar>
-              <span className="text-sm font-medium">
+              <span className="text-sm font-medium mr-2">
                 {vendor?.name || 'Your Store'}
               </span>
+              {vendor?.onboarding_status !== 'approved' && vendor?.onboarding_status !== 'completed' && (
+                <Badge variant="secondary" className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-none">
+                  New Vendor • Pending Approval
+                </Badge>
+              )}
             </div>
           </div>
         </div>
@@ -489,11 +497,10 @@ const VendorDashboard = () => {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex flex-col items-center p-2 rounded-lg transition-colors ${
-                      activeTab === tab.id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`flex flex-col items-center p-2 rounded-lg transition-colors ${activeTab === tab.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                      }`}
                   >
                     <IconComponent className="w-5 h-5 mb-1" />
                     <span className="text-xs">{tab.label}</span>

@@ -6,13 +6,17 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Card } from '@/components/ui/card';
 
+import VerificationFlow from '@/components/VerificationFlow';
+
 const AccountSettings = () => {
   const { profile, user, vendor } = useAuth();
   const { toast } = useToast();
-  
+
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
-  
+  const [isVerificationOpen, setIsVerificationOpen] = useState(false);
+  const [verificationType, setVerificationType] = useState('kyc');
+
   // Profile form state
   const [profileForm, setProfileForm] = useState({
     username: '',
@@ -20,7 +24,7 @@ const AccountSettings = () => {
     full_name: '',
     avatar_url: ''
   });
-  
+
   // Vendor form state
   const [vendorForm, setVendorForm] = useState({
     store_name: '',
@@ -77,10 +81,10 @@ const AccountSettings = () => {
 
       toast({ title: 'Success', description: 'Profile updated successfully' });
     } catch (err) {
-      toast({ 
-        title: 'Error', 
-        description: err.message || 'Failed to update profile', 
-        variant: 'destructive' 
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to update profile',
+        variant: 'destructive'
       });
     } finally {
       setLoading(false);
@@ -113,10 +117,10 @@ const AccountSettings = () => {
 
       toast({ title: 'Success', description: 'Vendor settings updated successfully' });
     } catch (err) {
-      toast({ 
-        title: 'Error', 
-        description: err.message || 'Failed to update vendor settings', 
-        variant: 'destructive' 
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to update vendor settings',
+        variant: 'destructive'
       });
     } finally {
       setLoading(false);
@@ -147,10 +151,10 @@ const AccountSettings = () => {
       toast({ title: 'Success', description: 'Password updated successfully' });
       form.reset();
     } catch (err) {
-      toast({ 
-        title: 'Error', 
-        description: err.message || 'Failed to update password', 
-        variant: 'destructive' 
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to update password',
+        variant: 'destructive'
       });
     } finally {
       setLoading(false);
@@ -170,33 +174,30 @@ const AccountSettings = () => {
         <div className="flex gap-2 mb-6 border-b border-slate-200">
           <button
             onClick={() => setActiveTab('profile')}
-            className={`px-4 py-2 font-medium transition-colors ${
-              activeTab === 'profile'
-                ? 'text-blue-600 border-b-2 border-blue-600'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className={`px-4 py-2 font-medium transition-colors ${activeTab === 'profile'
+              ? 'text-blue-600 border-b-2 border-blue-600'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
           >
             Profile
           </button>
           {vendor && (
             <button
               onClick={() => setActiveTab('vendor')}
-              className={`px-4 py-2 font-medium transition-colors ${
-                activeTab === 'vendor'
-                  ? 'text-blue-600 border-b-2 border-blue-600'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-4 py-2 font-medium transition-colors ${activeTab === 'vendor'
+                ? 'text-blue-600 border-b-2 border-blue-600'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Vendor Settings
             </button>
           )}
           <button
             onClick={() => setActiveTab('security')}
-            className={`px-4 py-2 font-medium transition-colors ${
-              activeTab === 'security'
-                ? 'text-blue-600 border-b-2 border-blue-600'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className={`px-4 py-2 font-medium transition-colors ${activeTab === 'security'
+              ? 'text-blue-600 border-b-2 border-blue-600'
+              : 'text-slate-600 hover:text-slate-900'
+              }`}
           >
             Security
           </button>
@@ -248,16 +249,33 @@ const AccountSettings = () => {
                 />
                 {profileForm.avatar_url && (
                   <div className="mt-3">
-                    <img 
-                      src={profileForm.avatar_url} 
-                      alt="Avatar preview" 
+                    <img
+                      src={profileForm.avatar_url}
+                      alt="Avatar preview"
                       className="w-16 h-16 rounded-full object-cover"
                     />
                   </div>
                 )}
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-3 items-center">
+                <div className="flex-1 bg-blue-50 border border-blue-100 rounded-lg p-3 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-bold text-blue-700">Identity Verification</h4>
+                    <p className="text-xs text-blue-600">Ensure your profile reflects your legal identity.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="bg-white border-blue-200 text-blue-700 hover:bg-blue-50"
+                    onClick={() => {
+                      setVerificationType('kyc');
+                      setIsVerificationOpen(true);
+                    }}
+                  >
+                    Verify KYC
+                  </Button>
+                </div>
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Saving...' : 'Save Changes'}
                 </Button>
@@ -323,7 +341,24 @@ const AccountSettings = () => {
                 />
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-3 items-center">
+                <div className="flex-1 bg-amber-50 border border-amber-100 rounded-lg p-3 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-bold text-amber-700">Business Verification</h4>
+                    <p className="text-xs text-amber-600">Sync vendor details for platform compliance.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="bg-white border-amber-200 text-amber-700 hover:bg-amber-50"
+                    onClick={() => {
+                      setVerificationType('kyb');
+                      setIsVerificationOpen(true);
+                    }}
+                  >
+                    Verify KYB
+                  </Button>
+                </div>
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Saving...' : 'Save Vendor Settings'}
                 </Button>
@@ -368,6 +403,34 @@ const AccountSettings = () => {
           </Card>
         )}
       </div>
+
+      {isVerificationOpen && (
+        <VerificationFlow
+          type={verificationType}
+          userData={{
+            id: user?.id,
+            full_name: profile?.full_name,
+            email: profile?.email || user?.email,
+            phone: profile?.phone,
+            address: profile?.address,
+            city: profile?.city,
+            state: profile?.state,
+            zip_code: profile?.zip_code,
+            country: profile?.country
+          }}
+          vendorData={{
+            id: vendor?.id,
+            name: vendor?.name || vendor?.store_name,
+            slug: vendor?.slug,
+            description: vendor?.description,
+            website: vendor?.website,
+            location: vendor?.location,
+            owner_id: vendor?.owner_id,
+            metadata: vendor?.metadata
+          }}
+          onClose={() => setIsVerificationOpen(false)}
+        />
+      )}
     </div>
   );
 };

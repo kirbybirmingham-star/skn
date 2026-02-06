@@ -70,13 +70,16 @@ router.post('/', async (req, res) => {
       .from('orders')
       .insert({
         user_id: userId,
-        vendor_id: product.vendor_id,
-        status: 'pending',
-        total_amount_cents: totalCents,
+        status: 'paid',
+        total_amount: totalCents / 100,  // Convert cents to dollars
         currency: 'USD',
-        shipping_address: shippingAddress,
+        payment_status: 'paid',
         payment_method: 'paypal',
-        payment_id: paypalOrderId
+        payment_intent_id: paypalOrderId,
+        metadata: {
+          vendor_id: product.vendor_id,
+          shipping_address: shippingAddress
+        }
       })
       .select()
       .single();

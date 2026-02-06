@@ -317,7 +317,7 @@ router.patch('/profile', verifyJWT, async (req, res) => {
     }
 
     // Build update object with allowed fields
-    const allowedFields = ['business_name', 'description', 'website', 'location', 'logo_url', 'cover_image_url', 'metadata'];
+    const allowedFields = ['name', 'business_name', 'description', 'website', 'location', 'logo_url', 'cover_image_url', 'metadata'];
     const vendorUpdates = {};
 
     for (const field of allowedFields) {

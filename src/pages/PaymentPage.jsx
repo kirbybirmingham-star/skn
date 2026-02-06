@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { motion } from 'framer-motion';
-import { CreditCard, Shield, ArrowLeft, CheckCircle } from 'lucide-react';
+import { CreditCard, Shield, ArrowLeft, CheckCircle, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useToast } from '@/components/ui/use-toast';
@@ -15,6 +15,12 @@ const PaymentPage = () => {
 
   const [loading, setLoading] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
+  const [cardData, setCardData] = useState({
+    cardNumber: '',
+    expiry: '',
+    cvc: '',
+    cardholderName: ''
+  });
 
   const tier = searchParams.get('tier');
   const price = searchParams.get('price');
@@ -56,26 +62,135 @@ const PaymentPage = () => {
     );
   }
 
-  const handlePayment = async () => {
+  const handleCardInputChange = (e) => {
+    const { name, value } = e.target;
+    
+    if (name === 'cardNumber') {
+      // Format card number with spaces
+      const formatted = value.replace(/\s/g, '').replace(/(\d{4})/g, '$1 ').trim();
+      setCardData({ ...cardData, [name]: formatted.slice(0, 19) });
+    } else if (name === 'expiry') {
+      // Format expiry as MM/YY
+      const formatted = value.replace(/\D/g, '');
+      if (formatted.length >= 2) {
+        setCardData({ ...cardData, [name]: formatted.slice(0, 2) + '/' + formatted.slice(2, 4) });
+      } else {
+        setCardData({ ...cardData, [name]: formatted });
+      }
+    } else if (name === 'cvc') {
+      // Only numbers for CVC
+      setCardData({ ...cardData, [name]: value.replace(/\D/g, '').slice(0, 4) });
+    } else {
+      setCardData({ ...cardData, [name]: value });
+    }
+  };
+
+  const handlePayment = async (e) => {
+    e.preventDefault();
+
     if (!user) {
       toast({
         title: 'Authentication Required',
         description: 'Please sign in to continue with payment.',
         variant: 'destructive'
       });
-      // Store the current payment details for after login
       sessionStorage.setItem('redirectAfterLogin', window.location.pathname + window.location.search);
       navigate('/auth');
+      return;
+    }
+
+    // Validate card data
+    if (!cardData.cardNumber.replace(/\s/g, '').match(/^\d{16}$/)) {
+      toast({
+        title: 'Invalid Card Number',
+        description: 'Please enter a valid 16-digit card number.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (!cardData.expiry.match(/^\d{2}\/\d{2}$/)) {
+      toast({
+        title: 'Invalid Expiry',
+        description: 'Please enter expiry in MM/YY format.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (!cardData.cvc.match(/^\d{3,4}$/)) {
+      toast({
+        title: 'Invalid CVC',
+        description: 'Please enter a valid CVC (3-4 digits).',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (!cardData.cardholderName.trim()) {
+      toast({
+        title: 'Name Required',
+        description: 'Please enter the cardholder name.',
+        variant: 'destructive'
+      });
       return;
     }
 
     setLoading(true);
 
     try {
-      // Simulate payment processing
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      // Step 1: Validate card with Gatekeeper
+      const validateResponse = await fetch('/api/gatekeeper/validate-card', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          card_number: cardData.cardNumber.replace(/\s/g, ''),
+          exp_month: cardData.expiry.split('/')[0],
+          exp_year: cardData.expiry.split('/')[1],
+          cvc: cardData.cvc,
+          cardholder_name: cardData.cardholderName,
+          customer_id: user.id
+        })
+      });
 
-      // Update user tier in Supabase
+      if (!validateResponse.ok) {
+        const error = await validateResponse.json();
+        throw new Error(error.error || 'Card validation failed');
+      }
+
+      const validated = await validateResponse.json();
+      
+      // Step 2: Create payment charge
+      const priceAmount = parseInt(selectedTier.price.replace(/[^\d]/g, ''));
+      
+      const chargeResponse = await fetch('/api/gatekeeper/charge', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          customer_id: user.id,
+          billing_method_id: validated.billing_method_id,
+          amount: priceAmount,
+          currency: 'XCD',
+          description: `${tier} Seller Tier Subscription`,
+          metadata: {
+            tier: tier.toLowerCase(),
+            tier_type: 'seller_subscription'
+          }
+        })
+      });
+
+      if (!chargeResponse.ok) {
+        const error = await chargeResponse.json();
+        throw new Error(error.error || 'Payment processing failed');
+      }
+
+      const charge = await chargeResponse.json();
+
+      // Step 3: Update user tier in Supabase
       const { supabase } = await import('../lib/customSupabaseClient');
 
       const { error } = await supabase
@@ -84,7 +199,9 @@ const PaymentPage = () => {
           seller_tier: tier.toLowerCase(),
           subscription_active: true,
           subscription_start: new Date().toISOString(),
-          commission_rate: parseInt(selectedTier.commission.replace('%', ''))
+          commission_rate: parseInt(selectedTier.commission.replace('%', '')),
+          payment_method: 'gatekeeper',
+          last_payment_id: charge.payment_id
         })
         .eq('id', user.id);
 
@@ -106,7 +223,7 @@ const PaymentPage = () => {
       console.error('Payment error:', error);
       toast({
         title: 'Payment Failed',
-        description: 'There was an error processing your payment. Please try again.',
+        description: error.message || 'There was an error processing your payment. Please try again.',
         variant: 'destructive'
       });
     } finally {
@@ -216,29 +333,39 @@ const PaymentPage = () => {
 
               <div className="space-y-6">
                 {/* Mock Payment Form */}
-                <div className="space-y-4">
+                <form onSubmit={handlePayment} className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Card Number
                     </label>
                     <input
                       type="text"
+                      name="cardNumber"
                       placeholder="1234 5678 9012 3456"
+                      value={cardData.cardNumber}
+                      onChange={handleCardInputChange}
+                      maxLength="19"
                       className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#00A86B] focus:border-transparent"
                       disabled={loading}
+                      required
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Expiry Date
+                        Expiry Date (MM/YY)
                       </label>
                       <input
                         type="text"
+                        name="expiry"
                         placeholder="MM/YY"
+                        value={cardData.expiry}
+                        onChange={handleCardInputChange}
+                        maxLength="5"
                         className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#00A86B] focus:border-transparent"
                         disabled={loading}
+                        required
                       />
                     </div>
                     <div>
@@ -247,9 +374,14 @@ const PaymentPage = () => {
                       </label>
                       <input
                         type="text"
+                        name="cvc"
                         placeholder="123"
+                        value={cardData.cvc}
+                        onChange={handleCardInputChange}
+                        maxLength="4"
                         className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#00A86B] focus:border-transparent"
                         disabled={loading}
+                        required
                       />
                     </div>
                   </div>
@@ -260,39 +392,43 @@ const PaymentPage = () => {
                     </label>
                     <input
                       type="text"
+                      name="cardholderName"
                       placeholder="John Doe"
+                      value={cardData.cardholderName}
+                      onChange={handleCardInputChange}
                       className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#00A86B] focus:border-transparent"
                       disabled={loading}
+                      required
                     />
                   </div>
-                </div>
 
-                {/* Security Notice */}
-                <div className="flex items-center space-x-2 text-sm text-gray-600 bg-gray-50 p-3 rounded-lg">
-                  <Shield className="w-4 h-4 text-green-500" />
-                  <span>Your payment information is secure and encrypted</span>
-                </div>
+                  {/* Security Notice */}
+                  <div className="flex items-center space-x-2 text-sm text-gray-600 bg-gray-50 p-3 rounded-lg">
+                    <Lock className="w-4 h-4 text-green-500 flex-shrink-0" />
+                    <span>Your payment information is secure and encrypted with Gatekeeper</span>
+                  </div>
 
-                {/* Pay Button */}
-                <Button
-                  onClick={handlePayment}
-                  disabled={loading}
-                  className="w-full bg-[#00A86B] hover:bg-[#00A86B]/90 text-white py-4 text-lg font-semibold"
-                >
-                  {loading ? (
-                    <div className="flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                      Processing Payment...
-                    </div>
-                  ) : (
-                    `Pay ${selectedTier.price} - Subscribe Now`
-                  )}
-                </Button>
+                  {/* Pay Button */}
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full bg-[#00A86B] hover:bg-[#00A86B]/90 disabled:bg-gray-400 text-white py-4 text-lg font-semibold rounded-lg transition-colors"
+                  >
+                    {loading ? (
+                      <div className="flex items-center justify-center">
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                        Processing Payment...
+                      </div>
+                    ) : (
+                      `Pay ${selectedTier.price} - Subscribe Now`
+                    )}
+                  </button>
 
-                <p className="text-xs text-center text-gray-500">
-                  By subscribing, you agree to our terms of service and privacy policy.
-                  Subscription will auto-renew monthly.
-                </p>
+                  <p className="text-xs text-center text-gray-500">
+                    By subscribing, you agree to our terms of service and privacy policy.
+                    Subscription will auto-renew monthly.
+                  </p>
+                </form>
               </div>
             </motion.div>
           </div>
